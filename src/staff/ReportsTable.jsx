@@ -5,7 +5,7 @@ import { useApp } from '../App'
 import { Empty, Err, Field, Modal, StatusChip } from '../components/ui'
 import { PAY_METHODS, errText, fmtDate, hhmm, ils, num, today } from '../lib/utils'
 
-export const REPORT_SELECT = '*, volunteers(id, full_name, pay_type, region_id), facilities(name)'
+export const REPORT_SELECT = '*, volunteers(id, full_name, pay_type, region_id, bank_code, bank_branch, bank_account), facilities(name)'
 
 // actions available on a report for the current role
 function canAct(r, isAdmin) {
@@ -163,8 +163,10 @@ function PayModal({ rows, onClose, onDone }) {
   const total = rows.reduce((s, r) => s + Number(r.total || 0), 0)
   const byVol = {}
   rows.forEach((r) => {
-    const k = r.volunteers?.full_name || '—'
-    byVol[k] = (byVol[k] || 0) + Number(r.total || 0)
+    const v = r.volunteers || {}
+    const k = v.full_name || '—'
+    const o = (byVol[k] ||= { sum: 0, bank: v.bank_account ? `בנק ${v.bank_code} · סניף ${v.bank_branch} · חשבון ${v.bank_account}` : 'חסרים פרטי בנק' })
+    o.sum += Number(r.total || 0)
   })
   const pay = async () => {
     setBusy(true)
@@ -177,10 +179,12 @@ function PayModal({ rows, onClose, onDone }) {
     <Modal title="אישור העברה כספית" onClose={onClose}>
       <div className="tbl-wrap">
         <table className="tbl">
-          <thead><tr><th>מתנדב</th><th>סכום</th></tr></thead>
+          <thead><tr><th>מתנדב</th><th>חשבון להעברה</th><th>סכום</th></tr></thead>
           <tbody>
-            {Object.entries(byVol).map(([k, v]) => <tr key={k}><td>{k}</td><td className="num">{ils(v)}</td></tr>)}
-            <tr><td><b>סה״כ</b></td><td className="num"><b>{ils(total)}</b></td></tr>
+            {Object.entries(byVol).map(([k, v]) => (
+              <tr key={k}><td>{k}</td><td className="small" style={v.bank === 'חסרים פרטי בנק' ? { color: 'var(--bad)' } : null}>{v.bank}</td><td className="num">{ils(v.sum)}</td></tr>
+            ))}
+            <tr><td><b>סה״כ</b></td><td></td><td className="num"><b>{ils(total)}</b></td></tr>
           </tbody>
         </table>
       </div>

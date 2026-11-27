@@ -69,5 +69,23 @@ export const errText = (e) => {
   if (m.includes('Email not confirmed')) return 'יש לאשר את כתובת האימייל דרך הקישור שנשלח אליך'
   if (m.includes('duplicate key') && m.includes('phone')) return 'כבר קיים מתנדב עם מספר הטלפון הזה'
   if (m.includes('row-level security')) return 'אין לך הרשאה לפעולה הזו'
+  if (m.includes('volunteers_id_valid')) return 'מספר תעודת זהות לא תקין – ספרת הביקורת אינה תואמת'
+  if (m.includes('volunteers_branch_fk')) return 'מספר הסניף לא קיים בבנק שנבחר'
+  if (m.includes('volunteers_bank_account_fmt')) return 'מספר חשבון לא תקין'
   return m
+}
+
+// Israeli ID number check digit validation
+export function validIsraeliId(v) {
+  const raw = String(v || '').replace(/\D/g, '')
+  if (raw.length < 5 || raw.length > 9) return false
+  const s = raw.padStart(9, '0')
+  if (s === '000000000') return false
+  let sum = 0
+  for (let i = 0; i < 9; i++) {
+    let d = Number(s[i]) * (i % 2 === 0 ? 1 : 2)
+    if (d > 9) d -= 9
+    sum += d
+  }
+  return sum % 10 === 0
 }

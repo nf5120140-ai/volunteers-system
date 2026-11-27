@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import BankFields from './BankFields'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useApp } from '../App'
 import { Empty, Err, Field, Modal, Spinner, initials } from '../components/ui'
-import { errText, monthKey, monthRange, num } from '../lib/utils'
+import { errText, monthKey, monthRange, num, validIsraeliId } from '../lib/utils'
 
 export default function Volunteers() {
   const { isAdmin, regions, facilities } = useApp()
@@ -20,7 +21,7 @@ export default function Volunteers() {
   const load = useCallback(async () => {
     const [from, to] = monthRange(monthKey())
     const [v, r] = await Promise.all([
-      supabase.from('volunteers').select('*, volunteer_facilities(facility_id)').order('full_name'),
+      supabase.from('volunteers').select('*, volunteer_facilities(facility_id)').order('last_name').order('first_name'),
       supabase.from('reports').select('volunteer_id, hours').gte('date', from).lte('date', to).neq('status', 'returned'),
     ])
     setRows(v.data || [])
@@ -96,15 +97,19 @@ export function VolunteerForm({ volunteer, onClose, onSaved, inline }) {
   const { regions, facilities, isAdmin } = useApp()
   const v = volunteer || {}
   const [f, setF] = useState({
-    full_name: v.full_name || '', id_number: v.id_number || '', phone: v.phone || '', email: v.email || '',
+    first_name: v.first_name || '', last_name: v.last_name || '', id_number: v.id_number || '', phone: v.phone || '', email: v.email || '',
     region_id: v.region_id || '', status: v.status || 'active', pay_type: v.pay_type || 'hourly',
     hourly_rate: v.hourly_rate ?? '', lesson_rate: v.lesson_rate ?? '', travel_rate: v.travel_rate ?? '',
-    bank_details: v.bank_details || '', notes: v.notes || '',
+    bank_code: v.bank_code ?? '', bank_branch: v.bank_branch ?? '', bank_account: v.bank_account || '', notes: v.notes || '',
   })
   const [facs, setFacs] = useState(new Set((v.volunteer_facilities || []).map((x) => x.facility_id)))
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
+  const [bankOk, setBankOk] = useState(true)
+  const idDigits = f.id_number.replace(/\D/g, '')
+  const idOk = idDigits.length >= 5 && validIsraeliId(idDigits)
+  const idBad = idDigits.length >= 8 && !idOk
   const set = (k) => (e) => { setF({ ...f, [k]: e.target.value }); setSaved(false) }
 
   const save = async (e) => {
@@ -112,9 +117,13 @@ export function VolunteerForm({ volunteer, onClose, onSaved, inline }) {
     setBusy(true); setErr('')
     const payload = {
       ...f, region_id: f.region_id || null, phone: f.phone.trim(), id_number: f.id_number.replace(/\D/g, ''),
+      first_name: f.first_name.trim(), last_name: f.last_name.trim(),
+      bank_code: f.bank_code === '' ? null : Number(f.bank_code), bank_branch: f.bank_branch === '' ? null : Number(f.bank_branch),
+      bank_account: f.bank_account.replace(/\D/g, '') || null,
       hourly_rate: Number(f.hourly_rate || 0), lesson_rate: Number(f.lesson_rate || 0), travel_rate: Number(f.travel_rate || 0),
     }
-    if (!/^\d{5,9}$/.test(payload.id_number)) { setBusy(false); return setErr('מספר תעודת זהות לא תקין') }
+    if (!validIsraeliId(payload.id_number)) { setBusy(false); return setErr('מספר תעודת זהות לא תקין – ספרת הביקורת אינה תואמת') }
+    if (!bankOk) { setBusy(false); return setErr('יש לתקן את פרטי הבנק') }
     let id = v.id
     const res = id
       ? await supabase.from('volunteers').update(payload).eq('id', id)
@@ -134,8 +143,14 @@ export function VolunteerForm({ volunteer, onClose, onSaved, inline }) {
   const form = (
     <form className="stack" onSubmit={save}>
       <div className="form-grid">
-        <Field label="שם מלא"><input required value={f.full_name} onChange={set('full_name')} /></Field>
-        <Field label="מספר תעודת זהות"><input required inputMode="numeric" value={f.id_number} onChange={set('id_number')} /></Field>
+        <Field label="שם פרטי"><input required value={f.first_name} onChange={set('first_name')} /></Field>
+        <Field label="שם משפחה"><input required value={f.last_name} onChange={set('last_name')} /></Field>
+        <Field label="מספר תעודת זהות">
+          <input required inputMode="numeric" maxLength={9} value={f.id_number} onChange={set('id_number')}
+            aria-invalid={idBad} style={idBad ? { borderColor: '#C2410C' } : idOk ? { borderColor: '#2F8F6B' } : null} />
+          {idBad && <span className="small" style={{ color: 'var(--bad)' }}>מספר תעודת זהות לא תקין (ספרת ביקורת שגויה)</span>}
+          {idOk && <span className="small" style={{ color: '#2F7A55' }}>✓ תקין</span>}
+        </Field>
         <Field label="טלפון נייד"><input required type="tel" dir="ltr" value={f.phone} onChange={set('phone')} /></Field>
         <Field label="אימייל"><input type="email" dir="ltr" value={f.email} onChange={set('email')} /></Field>
         <Field label="מרחב">
@@ -169,7 +184,7 @@ export function VolunteerForm({ volunteer, onClose, onSaved, inline }) {
           : <Field label="תעריף לשיעור (₪)"><input type="number" min="0" step="0.5" value={f.lesson_rate} onChange={set('lesson_rate')} /></Field>}
         <Field label="החזר נסיעות להגעה (₪)"><input type="number" min="0" step="0.5" value={f.travel_rate} onChange={set('travel_rate')} /></Field>
       </div>
-      <Field label="פרטי חשבון בנק להעברה"><input value={f.bank_details} onChange={set('bank_details')} /></Field>
+      <BankFields value={f} onChange={(patch) => { setF({ ...f, ...patch }); setSaved(false) }} onValidity={setBankOk} />
       <Field label="הערות"><textarea rows="3" value={f.notes} onChange={set('notes')} /></Field>
       <Err e={err} />
       {saved && inline && <div className="okmsg">נשמר</div>}
