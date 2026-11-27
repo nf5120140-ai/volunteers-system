@@ -1,0 +1,2 @@
+{ "name": "פורטל מתנדבים", "short_name": "מתנדבים", "start_url": "/v", "display": "standalone", "dir": "rtl", "lang": "he",
+  "background_color": "#F4F6F8", "theme_color": "#12303A", "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }] }

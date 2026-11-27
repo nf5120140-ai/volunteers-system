@@ -1,0 +1,267 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { anonClient as sb } from '../lib/supabase'
+import { Empty, Err, Field, Modal, Spinner, StatusChip } from '../components/ui'
+import { fmtDate, hhmm, ils, monthKey, monthLabel, num, today } from '../lib/utils'
+
+const KEY = 'vol-token'
+
+export default function Portal() {
+  const [token, setToken] = useState(() => localStorage.getItem(KEY))
+  useEffect(() => {
+    const m = document.querySelector('link[rel=manifest]')
+    if (m) m.href = '/manifest.webmanifest'
+  }, [])
+  if (!token) return <PortalLogin onIn={(t) => { localStorage.setItem(KEY, t); setToken(t) }} />
+  return <PortalHome token={token} onOut={() => { localStorage.removeItem(KEY); setToken(null) }} />
+}
+
+function PortalLogin({ onIn }) {
+  const [phone, setPhone] = useState('')
+  const [idn, setIdn] = useState('')
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  const submit = async (e) => {
+    e.preventDefault()
+    setBusy(true); setErr('')
+    const { data, error } = await sb.rpc('vol_login', { p_phone: phone, p_id: idn })
+    setBusy(false)
+    if (error) return setErr(error.message)
+    onIn(data.token)
+  }
+  return (
+    <div className="portal">
+      <div className="portal-hero" style={{ paddingBottom: 40 }}>
+        <img src="/icon.svg" width="52" height="52" alt="" />
+        <h1 style={{ marginTop: 12 }}>פורטל מתנדבים</h1>
+        <div style={{ color: '#C9D6DA' }}>כניסה לאזור האישי</div>
+      </div>
+      <form className="stack" style={{ padding: 22 }} onSubmit={submit}>
+        <Field label="מספר טלפון נייד">
+          <input type="tel" inputMode="tel" required dir="ltr" style={{ height: 52, fontSize: 17 }} value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="tel" />
+        </Field>
+        <Field label="מספר תעודת זהות">
+          <input inputMode="numeric" required dir="ltr" style={{ height: 52, fontSize: 17 }} value={idn} onChange={(e) => setIdn(e.target.value)} />
+        </Field>
+        <Err e={err} />
+        <button className="btn primary" style={{ height: 52, fontSize: 17 }} disabled={busy}>{busy ? 'מתחבר…' : 'כניסה'}</button>
+        <div className="small muted" style={{ textAlign: 'center' }}>לא מצליחים להיכנס? פנו לרכז שלכם לבדיקת הפרטים.</div>
+      </form>
+    </div>
+  )
+}
+
+function PortalHome({ token, onOut }) {
+  const [d, setD] = useState(null)
+  const [err, setErr] = useState('')
+  const [view, setView] = useState('home')
+  const [form, setForm] = useState(null)
+  const [month, setMonth] = useState(monthKey())
+
+  const load = useCallback(async () => {
+    const { data, error } = await sb.rpc('vol_me', { p_token: token })
+    if (error) {
+      if (error.message.includes('SESSION_EXPIRED')) return onOut()
+      return setErr(error.message)
+    }
+    setD(data)
+  }, [token, onOut])
+  useEffect(() => { load() }, [load])
+
+  const unread = (d?.messages || []).filter((m) => !m.read_at)
+  const openMessages = async () => {
+    setView('msgs')
+    if (unread.length) { await sb.rpc('vol_read_messages', { p_token: token }); load() }
+  }
+  const logout = async () => { await sb.rpc('vol_logout', { p_token: token }); onOut() }
+
+  const months = useMemo(() => {
+    const s = new Set([monthKey()])
+    ;(d?.reports || []).forEach((r) => s.add(String(r.date).slice(0, 7)))
+    return [...s].sort().reverse()
+  }, [d])
+
+  if (err) return <div className="portal"><div style={{ padding: 20 }}><Err e={err} /><button className="btn" onClick={logout}>יציאה</button></div></div>
+  if (!d) return <Spinner />
+
+  const v = d.volunteer
+  const cur = d.reports.filter((r) => String(r.date).startsWith(monthKey()) && r.status !== 'returned')
+  const expected = cur.reduce((s, r) => s + Number(r.total || 0), 0)
+  const hours = cur.reduce((s, r) => s + Number(r.hours || 0), 0)
+  const waiting = d.reports.filter((r) => ['pending', 'reviewed'].includes(r.status)).length
+  const returned = d.reports.filter((r) => r.status === 'returned')
+  const monthReps = d.reports.filter((r) => String(r.date).startsWith(month))
+
+  const payByMonth = {}
+  d.reports.filter((r) => r.status !== 'returned').forEach((r) => {
+    const k = String(r.date).slice(0, 7)
+    const o = (payByMonth[k] ||= { total: 0, paid: 0, approved: 0, open: 0, paidAt: null })
+    o.total += Number(r.total || 0)
+    if (r.status === 'paid') { o.paid += Number(r.total || 0); o.paidAt = r.paid_at }
+    else if (r.status === 'approved') o.approved += Number(r.total || 0)
+    else o.open += Number(r.total || 0)
+  })
+
+  return (
+    <div className="portal">
+      <div className="portal-hero">
+        <div className="row between">
+          <div><div style={{ color: '#C9D6DA', fontSize: 14 }}>שלום,</div><h1 style={{ fontSize: 24 }}>{v.full_name}</h1></div>
+          <button className="btn sm" style={{ background: 'transparent', color: '#C9D6DA', borderColor: 'rgba(255,255,255,.3)' }} onClick={logout}>יציאה</button>
+        </div>
+      </div>
+      <div className="portal-card stack" style={{ gap: 12 }}>
+        <div className="small muted">צפי תשלום – {monthLabel(monthKey())}</div>
+        <div style={{ fontFamily: 'Rubik', fontSize: 34, fontWeight: 700 }}>{ils(expected)}</div>
+        <div className="mini-stats">
+          <div><b>{v.pay_type === 'lesson' ? num(cur.reduce((s, r) => s + Number(r.lessons || 0), 0)) : num(hours)}</b><span>{v.pay_type === 'lesson' ? 'שיעורים' : 'שעות'}</span></div>
+          <div><b>{cur.length}</b><span>פעילויות</span></div>
+          <div><b>{waiting}</b><span>ממתינים לאישור</span></div>
+        </div>
+      </div>
+
+      <div style={{ padding: 14 }} className="stack">
+        {unread.length > 0 && view !== 'msgs' && (
+          <button className="list-item" style={{ background: '#E4ECF7', borderColor: '#C9D7EC', cursor: 'pointer', color: '#1E3A6B', font: 'inherit', textAlign: 'right' }} onClick={openMessages}>
+            <b>{unread.length} הודעות חדשות מהרכז</b><span>לקריאה ←</span>
+          </button>
+        )}
+        {returned.length > 0 && view === 'home' && returned.map((r) => (
+          <div key={r.id} className="list-item" style={{ background: '#FDF3EE', borderColor: '#F3D2C2', alignItems: 'flex-start' }}>
+            <div><b>דיווח הוחזר לתיקון · {fmtDate(r.date)}</b>{r.note && <div className="small" style={{ marginTop: 4 }}>{r.note}</div>}</div>
+            <button className="btn sm" onClick={() => setForm(r)}>תיקון</button>
+          </div>
+        ))}
+
+        {view === 'home' && (
+          <>
+            <button className="btn primary" style={{ height: 54, fontSize: 17 }} onClick={() => setForm({})} disabled={!d.facilities.length}>+ דיווח פעילות חדש</button>
+            {!d.facilities.length && <div className="err">עדיין לא שויכת למקום פעילות. פנו לרכז.</div>}
+            <h2>דיווחים אחרונים</h2>
+            <ReportList reports={d.reports.slice(0, 6)} payType={v.pay_type} onEdit={setForm} />
+          </>
+        )}
+        {view === 'history' && (
+          <>
+            <div className="row between">
+              <h2>היסטוריית דיווחים</h2>
+              <select className="input" aria-label="חודש" value={month} onChange={(e) => setMonth(e.target.value)}>
+                {months.map((m) => <option key={m} value={m}>{monthLabel(m)}</option>)}
+              </select>
+            </div>
+            <ReportList reports={monthReps} payType={v.pay_type} onEdit={setForm} />
+          </>
+        )}
+        {view === 'pay' && (
+          <>
+            <h2>מצב תשלומים</h2>
+            <div className="small muted">
+              תעריף: {v.pay_type === 'lesson' ? `₪${num(v.lesson_rate)} לשיעור` : `₪${num(v.hourly_rate)} לשעה`}{Number(v.travel_rate) > 0 && ` + ₪${num(v.travel_rate)} נסיעות לכל הגעה`}
+            </div>
+            {Object.keys(payByMonth).length === 0 ? <Empty>אין עדיין נתונים</Empty> : Object.keys(payByMonth).sort().reverse().map((k) => {
+              const o = payByMonth[k]
+              return (
+                <div key={k} className="list-item" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 6 }}>
+                  <div className="row between"><b>{monthLabel(k)}</b><b>{ils(o.total)}</b></div>
+                  <div className="row small" style={{ gap: 6 }}>
+                    {o.paid > 0 && <span className="chip chip-paid">שולם {ils(o.paid)}{o.paidAt && ` · ${fmtDate(o.paidAt)}`}</span>}
+                    {o.approved > 0 && <span className="chip chip-ok">אושר לתשלום {ils(o.approved)}</span>}
+                    {o.open > 0 && <span className="chip chip-warn">ממתין לאישור {ils(o.open)}</span>}
+                  </div>
+                </div>
+              )
+            })}
+          </>
+        )}
+        {view === 'msgs' && (
+          <>
+            <h2>הודעות</h2>
+            {d.messages.length === 0 ? <Empty>אין הודעות</Empty> : d.messages.map((m) => (
+              <div key={m.id} className="list-item" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
+                <div className="small muted">{fmtDate(m.created_at)}</div>
+                <div style={{ whiteSpace: 'pre-wrap' }}>{m.body}</div>
+              </div>
+            ))}
+          </>
+        )}
+      </div>
+
+      <nav className="bottom-nav" aria-label="ניווט" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
+        <button className={view === 'home' ? 'on' : ''} onClick={() => setView('home')}>ראשי</button>
+        <button className={view === 'history' ? 'on' : ''} onClick={() => setView('history')}>היסטוריה</button>
+        <button className={view === 'pay' ? 'on' : ''} onClick={() => setView('pay')}>תשלומים</button>
+        <button className={view === 'msgs' ? 'on' : ''} onClick={openMessages}>הודעות{unread.length > 0 && ` (${unread.length})`}</button>
+      </nav>
+
+      {form && <PortalReportForm token={token} d={d} report={form.id ? form : null} onClose={() => setForm(null)} onSaved={() => { setForm(null); load() }} />}
+    </div>
+  )
+}
+
+function ReportList({ reports, payType, onEdit }) {
+  if (!reports.length) return <Empty>אין דיווחים</Empty>
+  return reports.map((r) => (
+    <div key={r.id} className="list-item">
+      <div>
+        <div style={{ fontWeight: 500 }}>{r.facility || '—'}</div>
+        <div className="small muted">{fmtDate(r.date)} · {payType === 'lesson' ? `${num(r.lessons)} שיעורים` : `${hhmm(r.start_time)}–${hhmm(r.end_time)}`}</div>
+      </div>
+      <div style={{ textAlign: 'left' }}>
+        <div style={{ fontWeight: 700 }}>{ils(r.total)}</div>
+        {r.status === 'pending' ? <button className="btn sm link" onClick={() => onEdit(r)}>עריכה</button> : <StatusChip s={r.status} />}
+      </div>
+    </div>
+  ))
+}
+
+function PortalReportForm({ token, d, report, onClose, onSaved }) {
+  const v = d.volunteer
+  const [f, setF] = useState({
+    facility_id: report?.facility_id || (d.facilities.length === 1 ? d.facilities[0].id : ''),
+    date: report?.date || today(), start: hhmm(report?.start_time), end: hhmm(report?.end_time),
+    lessons: report?.lessons || '', body: report?.body || '', custom: report?.custom || {},
+  })
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  const fields = d.fields.filter((c) => !c.facility_id || c.facility_id === f.facility_id)
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
+
+  const save = async (e) => {
+    e.preventDefault()
+    setBusy(true); setErr('')
+    const custom = Object.fromEntries(fields.map((c) => [c.label, f.custom[c.label] ?? '']).filter(([, x]) => x !== ''))
+    const { error } = await sb.rpc('vol_save_report', {
+      p_token: token, p_report_id: report?.id || null, p_facility: f.facility_id, p_date: f.date,
+      p_start: f.start || null, p_end: f.end || null, p_lessons: Number(f.lessons || 0), p_custom: custom, p_body: f.body,
+    })
+    setBusy(false)
+    if (error) return setErr(error.message)
+    onSaved()
+  }
+
+  return (
+    <Modal title={report ? 'עריכת דיווח' : 'דיווח פעילות'} onClose={onClose}>
+      <form className="stack" onSubmit={save}>
+        {report?.note && <div className="err">הערת הרכז: {report.note}</div>}
+        <Field label="מקום הפעילות">
+          <select required value={f.facility_id} onChange={set('facility_id')}>
+            <option value="">בחירה…</option>{d.facilities.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+          </select>
+        </Field>
+        <Field label="תאריך"><input type="date" required max={today()} value={f.date} onChange={set('date')} /></Field>
+        <div className="form-grid" style={{ gridTemplateColumns: '1fr 1fr' }}>
+          <Field label="שעת התחלה"><input type="time" required={v.pay_type === 'hourly'} value={f.start} onChange={set('start')} /></Field>
+          <Field label="שעת סיום"><input type="time" required={v.pay_type === 'hourly'} value={f.end} onChange={set('end')} /></Field>
+        </div>
+        {v.pay_type === 'lesson' && <Field label="מספר שיעורים"><input type="number" min="0" step="0.5" required value={f.lessons} onChange={set('lessons')} /></Field>}
+        {fields.map((c) => (
+          <Field key={c.id} label={c.label}>
+            <input type={c.field_type === 'number' ? 'number' : 'text'} value={f.custom[c.label] ?? ''} onChange={(e) => setF({ ...f, custom: { ...f.custom, [c.label]: e.target.value } })} />
+          </Field>
+        ))}
+        <Field label="דוח מילולי"><textarea rows="5" value={f.body} onChange={set('body')} placeholder="מה נעשה בפעילות, השתתפות, נקודות לשיפור…" /></Field>
+        <Err e={err} />
+        <button className="btn primary" style={{ height: 50 }} disabled={busy}>{busy ? 'שולח…' : 'שליחת דיווח'}</button>
+      </form>
+    </Modal>
+  )
+}
