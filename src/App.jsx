@@ -12,6 +12,7 @@ import Reports from './staff/Reports'
 import Finance from './staff/Finance'
 import ReportsGen from './staff/ReportsGen'
 import Settings from './staff/Settings'
+import Backups from './staff/Backups'
 import Portal from './portal/Portal'
 
 const Ctx = createContext(null)
@@ -71,6 +72,7 @@ function Staff() {
           {isAdmin && <Route path="finance" element={<Finance />} />}
           <Route path="generator" element={<ReportsGen />} />
           {isAdmin && <Route path="settings" element={<Settings />} />}
+          {isAdmin && <Route path="backups" element={<Backups />} />}
           <Route path="*" element={<Navigate to="/" />} />
         </Route>
       </Routes>

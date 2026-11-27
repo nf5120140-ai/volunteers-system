@@ -26,7 +26,7 @@ export default function Layout() {
   const region = regions.find((r) => r.id === profile.region_id)
   const links = isAdmin
     ? [['/', 'לוח בקרה'], ['/volunteers', 'מתנדבים'], ['/facilities', 'מתקנים ומיקומים'], ['/reports', 'דיווחי פעילות', pending],
-       ['/finance', 'כספים וקופה'], ['/generator', 'מחולל דוחות'], ['/settings', 'משתמשים והגדרות']]
+       ['/finance', 'כספים וקופה'], ['/generator', 'מחולל דוחות'], ['/settings', 'משתמשים והגדרות'], ['/backups', 'גיבויים']]
     : [['/', 'לוח המרחב'], ['/volunteers', 'המתנדבים שלי'], ['/reports', 'דיווחים לבדיקה', pending],
        ['/facilities', 'מתקני המרחב'], ['/generator', 'דוחות']]
 
