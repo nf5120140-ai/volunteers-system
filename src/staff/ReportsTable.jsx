@@ -202,7 +202,7 @@ function PayModal({ rows, onClose, onDone }) {
 function ReportDetail({ r, onClose, onEdit, onDelete, canEdit, isAdmin }) {
   return (
     <Modal title={`דיווח – ${r.volunteers?.full_name || ''}`} onClose={onClose}>
-      <div className="row"><StatusChip s={r.status} />{r.source === 'volunteer' && <span className="chip">דווח ע״י המתנדב</span>}</div>
+      <div className="row"><StatusChip s={r.status} />{r.source === 'volunteer' && <span className="chip">דווח ע״י המתנדב באתר</span>}{r.source === 'phone' && <span className="chip">דווח בטלפון</span>}</div>
       <div className="form-grid">
         <div><div className="small muted">מיקום</div>{r.facilities?.name || '—'}</div>
         <div><div className="small muted">תאריך</div>{fmtDate(r.date)}</div>

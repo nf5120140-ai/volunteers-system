@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase'
 import { useApp } from '../App'
 import { Empty, Err } from '../components/ui'
 import { errText, fmtDate } from '../lib/utils'
+import IvrSettings from './IvrSettings'
 
 export default function Settings() {
   const { profile, regions, reloadMeta } = useApp()
@@ -70,6 +71,8 @@ export default function Settings() {
         </div>
         <div className="small muted">המתנדבים נכנסים עם מספר הטלפון ותעודת הזהות שהוזנו בכרטיס שלהם.</div>
       </section>
+
+      <IvrSettings />
 
       <section className="card stack">
         <h2>משתמשי צוות</h2>

@@ -11,7 +11,8 @@ export default function Portal() {
     const m = document.querySelector('link[rel=manifest]')
     if (m) m.href = '/manifest.webmanifest'
   }, [])
-  if (!token) return <PortalLogin onIn={(t) => { localStorage.setItem(KEY, t); setToken(t) }} />
+  const onIn = useCallback((t) => { localStorage.setItem(KEY, t); setToken(t) }, [])
+  if (!token) return <PortalLogin onIn={onIn} />
   return <PortalHome token={token} onOut={() => { localStorage.removeItem(KEY); setToken(null) }} />
 }
 
@@ -20,13 +21,50 @@ function PortalLogin({ onIn }) {
   const [idn, setIdn] = useState('')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
+  const [call, setCall] = useState(null)
   const submit = async (e) => {
     e.preventDefault()
     setBusy(true); setErr('')
-    const { data, error } = await sb.rpc('vol_login', { p_phone: phone, p_id: idn })
+    const { data, error } = await sb.rpc('vol_login_start', { p_phone: phone, p_id: idn })
     setBusy(false)
     if (error) return setErr(error.message)
-    onIn(data.token)
+    if (data.mode === 'call') setCall(data)
+    else onIn(data.token)
+  }
+
+  useEffect(() => {
+    if (!call) return
+    let stop = false
+    const tick = async () => {
+      if (stop) return
+      const { data } = await sb.rpc('vol_login_poll', { p_request: call.request_id })
+      if (stop) return
+      if (data?.status === 'approved') return onIn(data.token)
+      if (data?.status === 'expired' || data?.status === 'invalid') { setCall(null); setErr('הזמן לאישור עבר. נסו שוב.'); return }
+      setTimeout(tick, 2000)
+    }
+    tick()
+    return () => { stop = true }
+  }, [call, onIn])
+
+  if (call) {
+    const num = call.ivr_number
+    return (
+      <div className="portal">
+        <div className="portal-hero" style={{ paddingBottom: 40 }}>
+          <h1>אישור בשיחת טלפון</h1>
+          <div style={{ color: '#C9D6DA' }}>כדי להיכנס, התקשרו עכשיו מהטלפון {phone}</div>
+        </div>
+        <div className="stack" style={{ padding: 22, textAlign: 'center' }}>
+          <div className="muted">חייגו למספר:</div>
+          <a href={`tel:${num}`} className="btn primary" style={{ height: 60, fontSize: 24, direction: 'ltr' }}>📞 {num}</a>
+          <div className="muted small">המערכת תזהה את המספר שלכם ותאשר את הכניסה. אין צורך להקיש דבר – אפשר לנתק מיד אחרי ההודעה.</div>
+          <div className="spinner" />
+          <div className="small muted">ממתין לשיחה…</div>
+          <button className="btn link" onClick={() => setCall(null)}>ביטול</button>
+        </div>
+      </div>
+    )
   }
   return (
     <div className="portal">
