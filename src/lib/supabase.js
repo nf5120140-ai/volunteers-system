@@ -7,3 +7,6 @@ export const supabase = createClient(url, key)
 
 // a separate client for the volunteer portal, without a staff session
 export const anonClient = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false, storageKey: 'vol-anon' } })
+
+// volunteer "sign in with Google": its own storage + PKCE, so it never touches a staff session in the same browser
+export const volGoogle = createClient(url, key, { auth: { storageKey: 'vol-google', flowType: 'pkce', persistSession: true, autoRefreshToken: false, detectSessionInUrl: true } })
