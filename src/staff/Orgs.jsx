@@ -11,6 +11,8 @@ export default function Orgs() {
   const [err, setErr] = useState('')
   const [adding, setAdding] = useState(false)
   const [copied, setCopied] = useState('')
+  const [openId, setOpenId] = useState(null)
+  const [intOpen, setIntOpen] = useState(false)
 
   const load = useCallback(async () => {
     const { data, error } = await supabase.rpc('platform_orgs')
@@ -52,11 +54,16 @@ export default function Orgs() {
         {!orgs ? null : orgs.length === 0 ? <Empty>אין ארגונים</Empty> : (
           <div className="stack" style={{ gap: 12 }}>
             {orgs.map((o) => (
-              <div key={o.id} className="stack" style={{ gap: 8, border: '1px solid var(--line)', borderRadius: 10, padding: 14 }}>
+              <div key={o.id} className="stack" style={{ gap: 8, border: '1px solid var(--line)', borderRadius: 10, padding: 14, background: openId === o.id ? '#fff' : '#F7F8FA' }}>
                 <div className="row" style={{ justifyContent: 'space-between' }}>
-                  <b style={{ fontSize: 16 }}>{o.name}</b>
-                  <span className="small muted">נוצר {fmtDate(o.created_at)} · {o.users} משתמשים</span>
+                  <span>
+                    <span aria-hidden="true">{openId === o.id ? '🔓' : '🔒'}</span> <b style={{ fontSize: 16 }}>{o.name}</b>
+                    {o.admins[0] && <span className="small muted" dir="ltr" style={{ marginInlineStart: 8 }}>{o.admins[0]}</span>}
+                  </span>
+                  <button className="btn sm" onClick={() => setOpenId(openId === o.id ? null : o.id)}>{openId === o.id ? 'נעילה' : 'פתיחה'}</button>
                 </div>
+                {openId === o.id && <>
+                <div className="small muted">נוצר {fmtDate(o.created_at)} · {o.users} משתמשים</div>
                 <div className="small">
                   מנהלים: {o.admins.length ? <span dir="ltr">{o.admins.join(', ')}</span> : <span className="chip chip-warn">עדיין אין – שלח את קישור ההזמנה</span>}
                 </div>
@@ -74,13 +81,24 @@ export default function Orgs() {
                   <button className="btn sm" onClick={() => rename(o)}>שינוי שם</button>
                   <button className="btn sm" onClick={() => newCode(o)}>קוד הצטרפות חדש</button>
                 </div>
+                </>}
               </div>
             ))}
           </div>
         )}
       </section>
 
-      <IvrSettings />
+      {intOpen ? (
+        <>
+          <div className="row" style={{ justifyContent: 'flex-end' }}><button className="btn sm" onClick={() => setIntOpen(false)}>🔒 נעילת החיבורים</button></div>
+          <IvrSettings />
+        </>
+      ) : (
+        <section className="card row" style={{ justifyContent: 'space-between', background: '#F7F8FA' }}>
+          <span><span aria-hidden="true">🔒</span> <b>חיבורים משותפים – ימות המשיח ו-Gemini</b></span>
+          <button className="btn sm" onClick={() => setIntOpen(true)}>פתיחה לעריכה</button>
+        </section>
+      )}
 
       {adding && <NewOrg onClose={() => setAdding(false)} onSaved={() => { setAdding(false); load() }} />}
     </>
