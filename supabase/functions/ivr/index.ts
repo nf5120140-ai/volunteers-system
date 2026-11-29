@@ -138,8 +138,18 @@ async function handle(p: Record<string, string>): Promise<string> {
     custom[c.label] = +val
   }
 
+  // optional voice description, transcribed later into the lesson-log fields
+  const fname = 'r' + String(p.ApiCallId || p.ApiYFCallId || Date.now()).replace(/[^A-Za-z0-9]/g, '').slice(-24)
+  if (!p.wantrec || !['1', '2'].includes(p.wantrec))
+    return ask('wantrec', 'להקלטת תיאור השיעור הקישו 1 לדילוג הקישו 2', 1, 1)
+  if (p.wantrec === '1' && !p.rec)
+    return `read=${say('לאחר הצליל ספרו על השיעור באיזה אגף כמה משתתפים נושא השיעור ורשמים בסיום הקישו סולמית')}=rec,no,record,/77,${fname},no,yes,no`
+  const audioPath = p.wantrec === '1' ? `ivr2:/77/${fname}.wav` : null
+
   // confirm
-  const travel = Number(v.travel_rate || 0)
+  const { count: sameDay } = await sb.from('reports').select('id', { count: 'exact', head: true })
+    .eq('volunteer_id', v.id).eq('date', date).neq('status', 'returned').eq('travel_claim', true)
+  const travel = sameDay ? 0 : Number(v.travel_rate || 0)
   const amount = v.pay_type === 'lesson' ? lessons * Number(v.lesson_rate || 0) : (mins / 60) * Number(v.hourly_rate || 0)
   const what = v.pay_type === 'lesson' ? `${lessons} שיעורים` : `משעה ${spokenTime(start)} עד ${spokenTime(end)} סך הכל ${spokenHours(mins)}`
   if (!p.ok || !['1', '2'].includes(p.ok))
@@ -151,10 +161,22 @@ async function handle(p: Record<string, string>): Promise<string> {
     volunteer_id: v.id, facility_id: fac.id, date,
     start_time: start?.str || null, end_time: end?.str || null, lessons,
     custom, body: 'דווח בטלפון', source: 'phone', call_id: callId,
+    audio_path: audioPath, ai_status: audioPath ? 'pending' : null,
   })
   if (error && !String(error.message).includes('call_id')) {
     console.error(error)
     return join(msg('אירעה שגיאה בשמירת הדיווח', 'נא לנסות שוב מאוחר יותר'), hangup)
+  }
+  if (audioPath && !error) {
+    const { data: rep } = await sb.from('reports').select('id').eq('call_id', callId).maybeSingle()
+    if (rep) {
+      const job = fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/process-recording`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ report_id: rep.id, key: p.key }),
+      }).catch((e) => console.error('process-recording', e))
+      // @ts-ignore EdgeRuntime exists on Supabase
+      if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(job)
+    }
   }
   return join(msg('הדיווח נקלט בהצלחה והועבר לבדיקה', 'תודה רבה ולהתראות'), hangup)
 }

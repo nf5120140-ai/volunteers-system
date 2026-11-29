@@ -79,8 +79,43 @@ api_add_0=key=${showKey ? s.ivr_key : '••••••••'}`}
         </div>
         <div className="small muted">הקוד מונע ממי שאינו המערכת שלך לשלוח דיווחים. אין לשתף אותו.</div>
       </div>
+      <SecretsBox s={s} put={put} />
       <Err e={err} />
       {saved && <div className="okmsg">{saved}</div>}
     </section>
+  )
+}
+
+function SecretField({ label, has, onSave, help, placeholder }) {
+  const [v, setV] = useState('')
+  return (
+    <div className="stack" style={{ gap: 6 }}>
+      <div className="row" style={{ alignItems: 'flex-end' }}>
+        <Field label={<>{label} {has ? <span className="chip chip-ok">מוגדר ✓</span> : <span className="chip chip-warn">לא מוגדר</span>}</>} style={{ flex: '1 1 260px' }}>
+          <input type="password" dir="ltr" autoComplete="off" value={v} onChange={(e) => setV(e.target.value)} placeholder={has ? 'להחלפה – הדבק ערך חדש' : placeholder} />
+        </Field>
+        <button className="btn" disabled={!v.trim()} onClick={() => { onSave(v.trim()); setV('') }}>שמירה</button>
+      </div>
+      {help && <div className="small muted">{help}</div>}
+    </div>
+  )
+}
+
+function SecretsBox({ s, put }) {
+  return (
+    <div className="stack" style={{ gap: 12, border: '1px solid var(--line)', borderRadius: 10, padding: 14 }}>
+      <b>תמלול הקלטות אוטומטי</b>
+      <div className="small muted">
+        מתנדב שמקליט תיאור שיעור בטלפון – ההקלטה מתומללת ומפוזרת אוטומטית לשדות: אגף, משתתפים, נושא, רשמים והערות.
+        המפתחות נשמרים בשרת ונראים רק למנהלים.
+      </div>
+      <SecretField label="טוקן ימות המשיח" has={!!s.yemot_token} placeholder="מספר מערכת:סיסמה – למשל 0772271683:1234"
+        help="להורדת ההקלטות מהמערכת. הפורמט: מספר המערכת, נקודתיים, סיסמת הניהול."
+        onSave={(v) => put('yemot_token', v, 'טוקן ימות המשיח נשמר')} />
+      <SecretField label="מפתח Google Gemini" has={!!s.gemini_key} placeholder="AIza…"
+        help={<>יוצרים ב-<a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">aistudio.google.com/apikey</a> ← Create API key.</>}
+        onSave={(v) => put('gemini_key', v, 'מפתח Gemini נשמר')} />
+      <div className="row small muted">מודל: <code dir="ltr">{s.gemini_model || 'gemini-2.5-flash'}</code></div>
+    </div>
   )
 }

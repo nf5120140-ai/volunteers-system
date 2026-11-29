@@ -241,7 +241,7 @@ function ReportList({ reports, payType, onEdit }) {
     <div key={r.id} className="list-item">
       <div>
         <div style={{ fontWeight: 500 }}>{r.facility || '—'}</div>
-        <div className="small muted">{fmtDate(r.date)} · {payType === 'lesson' ? `${num(r.lessons)} שיעורים` : `${hhmm(r.start_time)}–${hhmm(r.end_time)}`}</div>
+        <div className="small muted">{fmtDate(r.date)} · {payType === 'lesson' ? `${num(r.lessons)} שיעורים` : `${hhmm(r.start_time)}–${hhmm(r.end_time)}`}{r.topic ? ` · ${r.topic}` : ''}</div>
       </div>
       <div style={{ textAlign: 'left' }}>
         <div style={{ fontWeight: 700 }}>{ils(r.total)}</div>
@@ -257,6 +257,8 @@ function PortalReportForm({ token, d, report, onClose, onSaved }) {
     facility_id: report?.facility_id || (d.facilities.length === 1 ? d.facilities[0].id : ''),
     date: report?.date || today(), start: hhmm(report?.start_time), end: hhmm(report?.end_time),
     lessons: report?.lessons || '', body: report?.body || '', custom: report?.custom || {},
+    wing: report?.wing || '', participants: report?.participants ?? '', participants_detail: report?.participants_detail || '',
+    topic: report?.topic || '', notes: report?.notes || '',
   })
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
@@ -267,9 +269,11 @@ function PortalReportForm({ token, d, report, onClose, onSaved }) {
     e.preventDefault()
     setBusy(true); setErr('')
     const custom = Object.fromEntries(fields.map((c) => [c.label, f.custom[c.label] ?? '']).filter(([, x]) => x !== ''))
-    const { error } = await sb.rpc('vol_save_report', {
+    const { error } = await sb.rpc('vol_save_report2', {
       p_token: token, p_report_id: report?.id || null, p_facility: f.facility_id, p_date: f.date,
       p_start: f.start || null, p_end: f.end || null, p_lessons: Number(f.lessons || 0), p_custom: custom, p_body: f.body,
+      p_wing: f.wing || null, p_participants: f.participants === '' ? null : Number(f.participants),
+      p_participants_detail: f.participants_detail || null, p_topic: f.topic || null, p_notes: f.notes || null,
     })
     setBusy(false)
     if (error) return setErr(error.message)
@@ -296,7 +300,14 @@ function PortalReportForm({ token, d, report, onClose, onSaved }) {
             <input type={c.field_type === 'number' ? 'number' : 'text'} value={f.custom[c.label] ?? ''} onChange={(e) => setF({ ...f, custom: { ...f.custom, [c.label]: e.target.value } })} />
           </Field>
         ))}
-        <Field label="דוח מילולי"><textarea rows="5" value={f.body} onChange={set('body')} placeholder="מה נעשה בפעילות, השתתפות, נקודות לשיפור…" /></Field>
+        <div className="form-grid" style={{ gridTemplateColumns: '1fr 1fr' }}>
+          <Field label="מס׳ אגף"><input inputMode="numeric" value={f.wing} onChange={set('wing')} /></Field>
+          <Field label="משתתפים"><input type="number" min="0" value={f.participants} onChange={set('participants')} /></Field>
+        </div>
+        <Field label="פירוט משתתפים נוספים"><input value={f.participants_detail} onChange={set('participants_detail')} placeholder="למשל: לובי אגף 31 + 3 עצורים" /></Field>
+        <Field label="נושא השיעור"><input value={f.topic} onChange={set('topic')} /></Field>
+        <Field label="רשמים מהווי השיעור"><textarea rows="4" value={f.body} onChange={set('body')} placeholder="על מה דיברתם, איך הייתה ההשתתפות…" /></Field>
+        <Field label="הערות"><textarea rows="2" value={f.notes} onChange={set('notes')} /></Field>
         <Err e={err} />
         <button className="btn primary" style={{ height: 50 }} disabled={busy}>{busy ? 'שולח…' : 'שליחת דיווח'}</button>
       </form>

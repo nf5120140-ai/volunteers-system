@@ -34,9 +34,10 @@ export default function Reports() {
     (!region || r.volunteers?.region_id === region) && (!q.trim() || (r.volunteers?.full_name || '').includes(q.trim()))), [rows, region, q])
 
   const exp = () => downloadCSV(`דיווחים-${month || 'הכל'}`,
-    ['מתנדב', 'מיקום', 'תאריך', 'התחלה', 'סיום', 'שעות', 'שיעורים', 'תגמול', 'נסיעות', 'סה״כ', 'סטטוס', 'שדות נוספים', 'דוח'],
-    list.map((r) => [r.volunteers?.full_name, r.facilities?.name, fmtDate(r.date), hhmm(r.start_time), hhmm(r.end_time), r.hours, r.lessons,
-      r.amount, r.travel, r.total, STATUS[r.status]?.label, Object.entries(r.custom || {}).map(([k, v]) => `${k}: ${v}`).join('; '), r.body]))
+    ['תאריך', 'מתנדב', 'מיקום', 'שעות', 'שיעורים', 'דיווח נסיעה', 'מס׳ אגף', 'פירוט משתתפים', 'משתתפים', 'נושא השיעור', 'רשמים מהווי השיעור', 'הערות', 'התחלה', 'סיום', 'תגמול', 'נסיעות', 'סה״כ', 'סטטוס', 'שדות נוספים'],
+    list.map((r) => [fmtDate(r.date), r.volunteers?.full_name, r.facilities?.name, r.hours, r.lessons, r.travel_claim ? 'כן' : '', r.wing, r.participants_detail,
+      r.participants, r.topic, r.body === 'דווח בטלפון' ? '' : r.body, r.notes, hhmm(r.start_time), hhmm(r.end_time), r.amount, r.travel, r.total,
+      STATUS[r.status]?.label, Object.entries(r.custom || {}).map(([k, v]) => `${k}: ${v}`).join('; ')]))
 
   const total = list.reduce((s, r) => s + Number(r.total || 0), 0)
 
