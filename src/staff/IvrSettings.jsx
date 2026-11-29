@@ -52,7 +52,7 @@ export default function IvrSettings() {
         <Field label="מספר המערכת בימות המשיח" style={{ flex: '1 1 220px' }}>
           <input type="tel" dir="ltr" value={num} onChange={(e) => setNum(e.target.value)} placeholder="למשל 0331234567" />
         </Field>
-        <button className="btn primary" onClick={() => put('ivr_number', digits, 'המספר נשמר')}>שמירה</button>
+        <button className="btn primary" onClick={() => (digits.length < 9 || digits.length > 10) ? alert('מספר המערכת צריך להיות 9–10 ספרות בלבד. את הסיסמה מזינים בשדה הסיסמה למטה.') : put('ivr_number', digits, 'המספר נשמר')}>שמירה</button>
       </div>
 
       <label className="row" style={{ gap: 10 }}>
@@ -109,9 +109,9 @@ function SecretsBox({ s, put }) {
         מתנדב שמקליט תיאור שיעור בטלפון – ההקלטה מתומללת ומפוזרת אוטומטית לשדות: אגף, משתתפים, נושא, רשמים והערות.
         המפתחות נשמרים בשרת ונראים רק למנהלים.
       </div>
-      <SecretField label="טוקן ימות המשיח" has={!!s.yemot_token} placeholder="מספר מערכת:סיסמה – למשל 0772271683:1234"
-        help="להורדת ההקלטות מהמערכת. הפורמט: מספר המערכת, נקודתיים, סיסמת הניהול."
-        onSave={(v) => put('yemot_token', v, 'טוקן ימות המשיח נשמר')} />
+      <SecretField label="סיסמת הניהול של ימות המשיח" has={!!s.yemot_token} placeholder="רק הסיסמה, בלי מספר המערכת"
+        help="להורדת ההקלטות. מספר המערכת נלקח מהשדה למעלה – כאן מזינים רק את הסיסמה."
+        onSave={(v) => put('yemot_token', v, 'הסיסמה נשמרה')} />
       <SecretField label="מפתח Google Gemini" has={!!s.gemini_key} placeholder="AIza…"
         help={<>יוצרים ב-<a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">aistudio.google.com/apikey</a> ← Create API key.</>}
         onSave={(v) => put('gemini_key', v, 'מפתח Gemini נשמר')} />

@@ -46,6 +46,24 @@ const PROMPT = `זוהי הקלטה טלפונית של מתנדב שמדווח 
 2. חלץ ממנה את השדות לפי ההגדרות. אל תמציא פרטים שלא נאמרו – שדה שלא הוזכר יישאר ריק (או 0 במספרים).
 3. נסח את "רשמים" ו"נושא" בעברית תקינה, בסגנון דיווח מסודר, תוך שמירה על התוכן שנאמר.`
 
+// Accepts "system:password", "systempassword", a bare password (system taken from ivr_number), or a ready token
+async function login(user: string, pass: string) {
+  const res = await fetch(`https://www.call2all.co.il/ym/api/Login?username=${user}&password=${encodeURIComponent(pass)}`)
+  const j = await res.json().catch(() => ({}))
+  return j.responseStatus === 'OK' && j.token ? String(j.token) : null
+}
+async function yemotToken(raw: string, sys: string) {
+  const t = raw.trim()
+  const tries: [string, string][] = []
+  const m = t.match(/^(\d{9,10})[:\s](.+)$/)
+  if (m) tries.push([m[1], m[2].trim()])
+  if (sys && t.startsWith(sys) && t.length > sys.length) tries.push([sys, t.slice(sys.length).replace(/^[:\s]+/, '')])
+  if (sys) tries.push([sys, t])
+  for (const [u, p] of tries) { const tok = await login(u, p); if (tok) return tok }
+  if (m || (sys && t.startsWith(sys))) throw new Error('הכניסה לימות המשיח נכשלה – בדוק את הסיסמה בהגדרות')
+  return t
+}
+
 async function process(reportId: string, s: Record<string, any>) {
   const { data: r } = await sb.from('reports').select('*').eq('id', reportId).single()
   if (!r) throw new Error('report not found')
@@ -60,7 +78,8 @@ async function process(reportId: string, s: Record<string, any>) {
   if (st.data) audio = new Uint8Array(await st.data.arrayBuffer())
   if (!audio) {
     if (!s.yemot_token) throw new Error('לא הוגדר טוקן ימות המשיח')
-    const u = `https://www.call2all.co.il/ym/api/DownloadFile?token=${encodeURIComponent(s.yemot_token)}&path=${encodeURIComponent(r.audio_path)}`
+    const token = await yemotToken(String(s.yemot_token), String(s.ivr_number || ''))
+    const u = `https://www.call2all.co.il/ym/api/DownloadFile?token=${encodeURIComponent(token)}&path=${encodeURIComponent(r.audio_path)}`
     const res = await fetch(u)
     const ct = res.headers.get('content-type') || ''
     if (!res.ok || ct.includes('json') || ct.includes('text')) throw new Error('הורדת ההקלטה מימות המשיח נכשלה: ' + (await res.text()).slice(0, 200))
