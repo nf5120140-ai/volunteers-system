@@ -22,13 +22,17 @@ function PortalLogin({ onIn }) {
   useEffect(() => { sb.rpc('portal_info', { p_slug: SLUG }).then(({ data }) => setOrg(data || null)) }, [])
   const [phone, setPhone] = useState('')
   const [idn, setIdn] = useState('')
+  const [pw, setPw] = useState('')
+  const [mode, setMode] = useState(() => localStorage.getItem('vol-has-pw') ? 'pw' : 'first')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const [call, setCall] = useState(null)
   const submit = async (e) => {
     e.preventDefault()
     setBusy(true); setErr('')
-    const { data, error } = await sb.rpc('vol_login_start', { p_phone: phone, p_id: idn, p_slug: SLUG })
+    const { data, error } = mode === 'pw'
+      ? await sb.rpc('vol_login_pw', { p_phone: phone, p_pw: pw, p_slug: SLUG })
+      : await sb.rpc('vol_login_start', { p_phone: phone, p_id: idn, p_slug: SLUG })
     setBusy(false)
     if (error) return setErr(error.message)
     if (data.mode === 'call') setCall(data)
@@ -80,11 +84,20 @@ function PortalLogin({ onIn }) {
         <Field label="מספר טלפון נייד">
           <input type="tel" inputMode="tel" required dir="ltr" style={{ height: 52, fontSize: 17 }} value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="tel" />
         </Field>
-        <Field label="מספר תעודת זהות">
-          <input inputMode="numeric" required dir="ltr" style={{ height: 52, fontSize: 17 }} value={idn} onChange={(e) => setIdn(e.target.value)} />
-        </Field>
+        {mode === 'pw' ? (
+          <Field label="סיסמה">
+            <input type="password" required dir="ltr" style={{ height: 52, fontSize: 17 }} value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" />
+          </Field>
+        ) : (
+          <Field label="מספר תעודת זהות">
+            <input inputMode="numeric" required dir="ltr" style={{ height: 52, fontSize: 17 }} value={idn} onChange={(e) => setIdn(e.target.value)} />
+          </Field>
+        )}
         <Err e={err} />
         <button className="btn primary" style={{ height: 52, fontSize: 17 }} disabled={busy}>{busy ? 'מתחבר…' : 'כניסה'}</button>
+        <button type="button" className="btn link" onClick={() => { setMode(mode === 'pw' ? 'first' : 'pw'); setErr('') }}>
+          {mode === 'pw' ? 'כניסה ראשונה / שכחתי סיסמה – כניסה עם תעודת זהות' : 'כבר יש לי סיסמה'}
+        </button>
         <div className="small muted" style={{ textAlign: 'center' }}>לא מצליחים להיכנס? פנו לרכז שלכם לבדיקת הפרטים.</div>
       </form>}
     </div>
@@ -161,6 +174,7 @@ function PortalHome({ token, onOut }) {
       </div>
 
       <div style={{ padding: 14 }} className="stack">
+        {!v.has_password && <SetPassword token={token} onDone={load} />}
         {unread.length > 0 && view !== 'msgs' && (
           <button className="list-item" style={{ background: '#E4ECF7', borderColor: '#C9D7EC', cursor: 'pointer', color: '#1E3A6B', font: 'inherit', textAlign: 'right' }} onClick={openMessages}>
             <b>{unread.length} הודעות חדשות מהרכז</b><span>לקריאה ←</span>
@@ -315,5 +329,29 @@ function PortalReportForm({ token, d, report, onClose, onSaved }) {
         <button className="btn primary" style={{ height: 50 }} disabled={busy}>{busy ? 'שולח…' : 'שליחת דיווח'}</button>
       </form>
     </Modal>
+  )
+}
+
+function SetPassword({ token, onDone }) {
+  const [pw, setPw] = useState('')
+  const [err, setErr] = useState('')
+  const save = async (e) => {
+    e.preventDefault()
+    setErr('')
+    const { error } = await sb.rpc('vol_set_password', { p_token: token, p_pw: pw })
+    if (error) return setErr(error.message)
+    localStorage.setItem('vol-has-pw', '1')
+    onDone()
+  }
+  return (
+    <form className="list-item stack" style={{ background: '#EEF6F1', borderColor: '#CFE6D8', alignItems: 'stretch', gap: 8 }} onSubmit={save}>
+      <b>קביעת סיסמה לכניסה מהירה</b>
+      <div className="small">בפעם הבאה תיכנסו עם מספר הטלפון והסיסמה בלבד, בלי תעודת זהות ובלי שיחה.</div>
+      <div className="row" style={{ gap: 8 }}>
+        <input type="password" dir="ltr" minLength={6} required placeholder="לפחות 6 תווים" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="new-password" style={{ flex: 1 }} />
+        <button className="btn primary sm">שמירה</button>
+      </div>
+      <Err e={err} />
+    </form>
   )
 }
