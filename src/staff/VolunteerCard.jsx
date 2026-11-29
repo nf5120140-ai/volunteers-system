@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useApp } from '../App'
 import { Empty, Err, Field, Kpi, Spinner, initials } from '../components/ui'
@@ -9,7 +9,8 @@ import { errText, fmtDate, ils, lastMonths, maskId, monthKey, monthLabel, monthR
 
 export default function VolunteerCard() {
   const { id } = useParams()
-  const { regions, facilities } = useApp()
+  const { regions, facilities, isAdmin } = useApp()
+  const nav = useNavigate()
   const [v, setV] = useState(null)
   const [tab, setTab] = useState('pay')
   const [missing, setMissing] = useState(false)
@@ -24,6 +25,20 @@ export default function VolunteerCard() {
   if (missing) return <Empty>המתנדב לא נמצא או שאין לך הרשאה לצפות בו. <Link to="/volunteers">חזרה לרשימה</Link></Empty>
   if (!v) return <Spinner />
   const region = regions.find((r) => r.id === v.region_id)
+  const removeVolunteer = async () => {
+    const [r, t] = await Promise.all([
+      supabase.from('reports').select('id', { count: 'exact', head: true }).eq('volunteer_id', v.id),
+      supabase.from('transactions').select('id', { count: 'exact', head: true }).eq('volunteer_id', v.id),
+    ])
+    if ((r.count || 0) + (t.count || 0) > 0) {
+      window.alert(`ל${v.full_name} יש ${r.count || 0} דיווחים ו-${t.count || 0} תנועות כספיות, ולכן אי אפשר למחוק אותו – המחיקה הייתה מוחקת גם את היסטוריית התשלומים.\n\nבמקום זה: "עריכה" ← סטטוס "לא פעיל". הוא לא יוכל להיכנס ולא יופיע ברשימת הפעילים.`)
+      return
+    }
+    if (!window.confirm(`למחוק לצמיתות את ${v.full_name}? כולל מסמכים, הודעות ויומן. אי אפשר לבטל.`)) return
+    const { error } = await supabase.from('volunteers').delete().eq('id', v.id)
+    if (error) return window.alert(errText(error))
+    nav('/volunteers')
+  }
 
   return (
     <>
@@ -34,6 +49,7 @@ export default function VolunteerCard() {
           <div className="row">
             <h1>{v.full_name}</h1>
             <span className={'chip ' + (v.status === 'active' ? 'chip-ok' : '')}>{v.status === 'active' ? 'פעיל' : 'לא פעיל'}</span>
+            {isAdmin && <button className="btn sm link danger" onClick={removeVolunteer}>מחיקת מתנדב</button>}
           </div>
           <div className="row small" style={{ color: 'var(--soft)', marginTop: 6, gap: '4px 20px' }}>
             <span>ת.ז. {maskId(v.id_number)}</span>
