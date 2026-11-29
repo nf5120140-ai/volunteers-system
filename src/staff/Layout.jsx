@@ -6,7 +6,7 @@ import { Err, Field, Modal } from '../components/ui'
 import { errText } from '../lib/utils'
 
 export default function Layout() {
-  const { profile, isAdmin, regions } = useApp()
+  const { profile, isAdmin, isPlatform, org, regions } = useApp()
   const [open, setOpen] = useState(false)
   const [pending, setPending] = useState(0)
   const [pwOpen, setPwOpen] = useState(() => window.location.hash.includes('type=recovery'))
@@ -29,6 +29,7 @@ export default function Layout() {
        ['/finance', 'כספים וקופה'], ['/generator', 'מחולל דוחות'], ['/settings', 'משתמשים והגדרות'], ['/backups', 'גיבויים']]
     : [['/', 'לוח המרחב'], ['/volunteers', 'המתנדבים שלי'], ['/reports', 'דיווחים לבדיקה', pending],
        ['/facilities', 'מתקני המרחב'], ['/generator', 'דוחות']]
+  if (isPlatform) links.push(['/orgs', 'ארגונים וחיבורים'])
 
   return (
     <div className="shell">
@@ -41,7 +42,7 @@ export default function Layout() {
       {open && <div className="scrim" onClick={() => setOpen(false)} />}
       <nav className={'side' + (isAdmin ? '' : ' coord') + (open ? ' open' : '')} aria-label="ניווט ראשי">
         <div className="brand"><img src="/icon.svg" alt="" />ניהול מתנדבים</div>
-        <div className="sub">{isAdmin ? 'הנהלה · הרשאה מלאה' : `רכז · ${region?.name || 'לא שויך מרחב'}`}</div>
+        <div className="sub">{org?.name && <>{org.name} · </>}{isAdmin ? 'הנהלה' : `רכז · ${region?.name || 'לא שויך מרחב'}`}</div>
         {links.map(([to, label, badge]) => (
           <NavLink key={to} to={to} end={to === '/'} className={({ isActive }) => (isActive ? 'active' : '')}>
             {label}

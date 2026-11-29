@@ -3,7 +3,8 @@ import { anonClient as sb } from '../lib/supabase'
 import { Empty, Err, Field, Modal, Spinner, StatusChip } from '../components/ui'
 import { fmtDate, hhmm, ils, monthKey, monthLabel, num, today } from '../lib/utils'
 
-const KEY = 'vol-token'
+const SLUG = (window.location.pathname.split('/')[2] || 'main').toLowerCase()
+const KEY = SLUG === 'main' ? 'vol-token' : `vol-token-${SLUG}`
 
 export default function Portal() {
   const [token, setToken] = useState(() => localStorage.getItem(KEY))
@@ -17,6 +18,8 @@ export default function Portal() {
 }
 
 function PortalLogin({ onIn }) {
+  const [org, setOrg] = useState(undefined)
+  useEffect(() => { sb.rpc('portal_info', { p_slug: SLUG }).then(({ data }) => setOrg(data || null)) }, [])
   const [phone, setPhone] = useState('')
   const [idn, setIdn] = useState('')
   const [err, setErr] = useState('')
@@ -25,7 +28,7 @@ function PortalLogin({ onIn }) {
   const submit = async (e) => {
     e.preventDefault()
     setBusy(true); setErr('')
-    const { data, error } = await sb.rpc('vol_login_start', { p_phone: phone, p_id: idn })
+    const { data, error } = await sb.rpc('vol_login_start', { p_phone: phone, p_id: idn, p_slug: SLUG })
     setBusy(false)
     if (error) return setErr(error.message)
     if (data.mode === 'call') setCall(data)
@@ -71,9 +74,9 @@ function PortalLogin({ onIn }) {
       <div className="portal-hero" style={{ paddingBottom: 40 }}>
         <img src="/icon.svg" width="52" height="52" alt="" />
         <h1 style={{ marginTop: 12 }}>פורטל מתנדבים</h1>
-        <div style={{ color: '#C9D6DA' }}>כניסה לאזור האישי</div>
+        <div style={{ color: '#C9D6DA' }}>{org?.name || 'כניסה לאזור האישי'}</div>
       </div>
-      <form className="stack" style={{ padding: 22 }} onSubmit={submit}>
+      {org === null ? <div className="stack" style={{ padding: 22, textAlign: 'center' }}><Empty>הקישור לפורטל שגוי. בקשו מהרכז את הקישור הנכון.</Empty></div> : <form className="stack" style={{ padding: 22 }} onSubmit={submit}>
         <Field label="מספר טלפון נייד">
           <input type="tel" inputMode="tel" required dir="ltr" style={{ height: 52, fontSize: 17 }} value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="tel" />
         </Field>
@@ -83,7 +86,7 @@ function PortalLogin({ onIn }) {
         <Err e={err} />
         <button className="btn primary" style={{ height: 52, fontSize: 17 }} disabled={busy}>{busy ? 'מתחבר…' : 'כניסה'}</button>
         <div className="small muted" style={{ textAlign: 'center' }}>לא מצליחים להיכנס? פנו לרכז שלכם לבדיקת הפרטים.</div>
-      </form>
+      </form>}
     </div>
   )
 }

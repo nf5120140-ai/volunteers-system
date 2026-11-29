@@ -14,6 +14,12 @@ import ReportsGen from './staff/ReportsGen'
 import Settings from './staff/Settings'
 import Backups from './staff/Backups'
 import Portal from './portal/Portal'
+import Orgs from './staff/Orgs'
+import JoinOrg from './staff/JoinOrg'
+
+// invite link: /?join=CODE – remember the code until the user is signed in
+const joinParam = new URLSearchParams(window.location.search).get('join')
+if (joinParam) localStorage.setItem('join-code', joinParam.trim().toUpperCase())
 
 const Ctx = createContext(null)
 export const useApp = () => useContext(Ctx)
@@ -22,6 +28,9 @@ function Staff() {
   const [session, setSession] = useState(undefined)
   const [profile, setProfile] = useState(null)
   const [meta, setMeta] = useState({ regions: [], facilities: [] })
+  const [org, setOrg] = useState(null)
+  const [isPlatform, setIsPlatform] = useState(false)
+  const [tick, setTick] = useState(0)
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session))
@@ -39,27 +48,47 @@ function Staff() {
 
   useEffect(() => {
     if (!session) { setProfile(null); return }
-    supabase.from('profiles').select('*').eq('id', session.user.id).single().then(({ data }) => {
+    let cancel = false
+    ;(async () => {
+      let { data } = await supabase.from('profiles').select('*').eq('id', session.user.id).single()
+      const code = localStorage.getItem('join-code')
+      if (data && !data.org_id && code) {
+        const j = await supabase.rpc('join_org', { p_code: code })
+        if (!j.error) {
+          localStorage.removeItem('join-code')
+          ;({ data } = await supabase.from('profiles').select('*').eq('id', session.user.id).single())
+        }
+      }
+      const [o, pl] = await Promise.all([
+        data?.org_id ? supabase.from('organizations').select('*').eq('id', data.org_id).single() : Promise.resolve({ data: null }),
+        supabase.rpc('is_platform'),
+      ])
+      if (cancel) return
+      setOrg(o.data || null)
+      setIsPlatform(pl.data === true)
       setProfile(data || { role: 'pending' })
-      if (data && data.role !== 'pending') loadMeta()
-    })
-  }, [session, loadMeta])
+      if (data && data.org_id && data.role !== 'pending') loadMeta()
+    })()
+    return () => { cancel = true }
+  }, [session, loadMeta, tick])
 
   if (session === undefined || (session && !profile)) return <Spinner />
   if (!session) return <Login />
+  if (!profile.org_id) return <JoinOrg onJoined={() => { setProfile(null); setTick((t) => t + 1) }} />
   if (profile.role === 'pending')
     return (
       <div className="center-page">
         <div className="card auth-card stack">
           <h1>החשבון ממתין לאישור</h1>
-          <p className="muted">מנהל המערכת צריך לשייך אותך לתפקיד (רכז או הנהלה). לאחר האישור יש להתחבר מחדש.</p>
+          <p className="muted">הצטרפת ל{org?.name ? `"${org.name}"` : 'ארגון'}. מנהל הארגון צריך לשייך אותך לתפקיד (רכז או הנהלה). לאחר האישור יש להתחבר מחדש.</p>
           <button className="btn" onClick={() => supabase.auth.signOut()}>יציאה</button>
         </div>
       </div>
     )
 
   const isAdmin = profile.role === 'admin'
-  const value = { session, profile, isAdmin, regions: meta.regions, facilities: meta.facilities, reloadMeta: loadMeta }
+  const value = { session, profile, org, isAdmin, isPlatform, regions: meta.regions, facilities: meta.facilities, reloadMeta: loadMeta,
+    reloadOrg: () => supabase.from('organizations').select('*').eq('id', profile.org_id).single().then(({ data }) => data && setOrg(data)) }
   return (
     <Ctx.Provider value={value}>
       <Routes>
@@ -73,6 +102,7 @@ function Staff() {
           <Route path="generator" element={<ReportsGen />} />
           {isAdmin && <Route path="settings" element={<Settings />} />}
           {isAdmin && <Route path="backups" element={<Backups />} />}
+          {isPlatform && <Route path="orgs" element={<Orgs />} />}
           <Route path="*" element={<Navigate to="/" />} />
         </Route>
       </Routes>

@@ -44,8 +44,8 @@ export default function IvrSettings() {
     <section className="card stack">
       <h2>מערכת טלפונית (ימות המשיח)</h2>
       <div className="small muted">
-        מתנדבים מתקשרים, מזוהים לפי המספר וארבע ספרות אחרונות של ת.ז., ומדווחים שעות או שומעים את מצב התשלומים.
-        אותו מספר משמש גם לאישור כניסה לפורטל בשיחה.
+        מספר אחד משותף לכל הארגונים. מתנדב מזוהה לפי מספר הטלפון שלו ומשויך אוטומטית לארגון שלו.
+        את אישור הכניסה בשיחה כל ארגון מפעיל בעצמו בהגדרות שלו.
       </div>
 
       <div className="row" style={{ alignItems: 'flex-end' }}>
@@ -54,15 +54,6 @@ export default function IvrSettings() {
         </Field>
         <button className="btn primary" onClick={() => (digits.length < 9 || digits.length > 10) ? alert('מספר המערכת צריך להיות 9–10 ספרות בלבד. את הסיסמה מזינים בשדה הסיסמה למטה.') : put('ivr_number', digits, 'המספר נשמר')}>שמירה</button>
       </div>
-
-      <label className="row" style={{ gap: 10 }}>
-        <input type="checkbox" checked={s.require_call_login === true} disabled={!s.ivr_number}
-          onChange={(e) => put('require_call_login', e.target.checked, e.target.checked ? 'מעכשיו כניסת מתנדבים דורשת אישור בשיחה' : 'אישור בשיחה כובה')} />
-        <span>
-          <b>כניסה לפורטל המתנדבים באישור בשיחה</b>
-          <div className="small muted">אחרי טלפון ות.ז. המתנדב מתבקש להתקשר למספר המערכת, והכניסה מאושרת אוטומטית.{!s.ivr_number && ' (יש להזין קודם מספר מערכת)'}</div>
-        </span>
-      </label>
 
       <div className="stack" style={{ gap: 8, background: '#F4F6F8', borderRadius: 10, padding: 14 }}>
         <b>הגדרת השלוחה בימות המשיח</b>
@@ -107,7 +98,7 @@ function SecretsBox({ s, put }) {
       <b>תמלול הקלטות אוטומטי</b>
       <div className="small muted">
         מתנדב שמקליט תיאור שיעור בטלפון – ההקלטה מתומללת ומפוזרת אוטומטית לשדות: אגף, משתתפים, נושא, רשמים והערות.
-        המפתחות נשמרים בשרת ונראים רק למנהלים.
+        המפתחות נשמרים בשרת ומשותפים לכל הארגונים. רק אתה רואה אותם.
       </div>
       <SecretField label="סיסמת הניהול של ימות המשיח" has={!!s.yemot_token} placeholder="רק הסיסמה, בלי מספר המערכת"
         help="להורדת ההקלטות. מספר המערכת נלקח מהשדה למעלה – כאן מזינים רק את הסיסמה."
@@ -115,7 +106,7 @@ function SecretsBox({ s, put }) {
       <SecretField label="מפתח Google Gemini" has={!!s.gemini_key} placeholder="AIza…"
         help={<>יוצרים ב-<a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">aistudio.google.com/apikey</a> ← Create API key.</>}
         onSave={(v) => put('gemini_key', v, 'מפתח Gemini נשמר')} />
-      <div className="row small muted">מודל: <code dir="ltr">{s.gemini_model || 'gemini-2.5-flash'}</code></div>
+      <div className="row small muted">מודל: <code dir="ltr">{s.gemini_model || 'gemini-3.5-flash'}</code></div>
     </div>
   )
 }

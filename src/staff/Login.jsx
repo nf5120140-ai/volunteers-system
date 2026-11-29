@@ -28,7 +28,7 @@ export default function Login() {
       } else if (mode === 'up') {
         const { data, error } = await supabase.auth.signUp({
           email: f.email.trim(), password: f.password,
-          options: { data: { full_name: f.name }, emailRedirectTo: window.location.origin },
+          options: { data: { full_name: f.name, join_code: localStorage.getItem('join-code') || undefined }, emailRedirectTo: window.location.origin },
         })
         if (error) throw error
         if (!data.session) setMsg('נשלח אליך אימייל לאישור הכתובת. אחרי האישור אפשר להתחבר.')

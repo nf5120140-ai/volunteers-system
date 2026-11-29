@@ -3,10 +3,10 @@ import { supabase } from '../lib/supabase'
 import { useApp } from '../App'
 import { Empty, Err } from '../components/ui'
 import { errText, fmtDate } from '../lib/utils'
-import IvrSettings from './IvrSettings'
+import OrgPhoneSettings from './OrgPhoneSettings'
 
 export default function Settings() {
-  const { profile, regions, reloadMeta } = useApp()
+  const { profile, org, regions, reloadMeta } = useApp()
   const [users, setUsers] = useState([])
   const [fields, setFields] = useState([])
   const [newRegion, setNewRegion] = useState('')
@@ -54,7 +54,7 @@ export default function Settings() {
     if (clean.length) await supabase.from('custom_fields').insert(clean.map((c, i) => ({ facility_id: null, label: c.label.trim(), field_type: c.field_type, sort: i })))
     load()
   }
-  const portalUrl = `${window.location.origin}/v`
+  const portalUrl = `${window.location.origin}/v${!org || org.slug === 'main' ? '' : '/' + org.slug}`
 
   return (
     <>
@@ -72,7 +72,7 @@ export default function Settings() {
         <div className="small muted">המתנדבים נכנסים עם מספר הטלפון ותעודת הזהות שהוזנו בכרטיס שלהם.</div>
       </section>
 
-      <IvrSettings />
+      <OrgPhoneSettings />
 
       <section className="card stack">
         <h2>משתמשי צוות</h2>

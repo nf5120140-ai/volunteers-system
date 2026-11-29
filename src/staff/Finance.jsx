@@ -158,6 +158,7 @@ export default function Finance() {
 }
 
 function TxForm({ t, facilities, onClose, onSaved }) {
+  const { profile } = useApp()
   const [x, setX] = useState({
     kind: t.kind || 'expense', date: t.date || today(), amount: t.amount ?? '', category: t.category || '',
     description: t.description || '', method: t.method || PAY_METHODS[0], petty_cash: !!t.petty_cash,
@@ -176,7 +177,7 @@ function TxForm({ t, facilities, onClose, onSaved }) {
     setBusy(true); setErr('')
     let receipt_path = t.receipt_path || null
     if (file) {
-      const path = `receipts/${Date.now()}_${file.name.replace(/[^\w.\-]+/g, '_')}`
+      const path = `org/${profile.org_id}/receipts/${Date.now()}_${file.name.replace(/[^\w.\-]+/g, '_')}`
       const up = await supabase.storage.from('files').upload(path, file)
       if (up.error) { setBusy(false); return setErr(errText(up.error)) }
       receipt_path = path
