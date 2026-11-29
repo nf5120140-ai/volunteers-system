@@ -51,6 +51,10 @@ function Staff() {
     let cancel = false
     ;(async () => {
       let { data } = await supabase.from('profiles').select('*').eq('id', session.user.id).single()
+      if (data && !data.org_id) {
+        const c = await supabase.rpc('claim_invite')
+        if (c.data?.ok) ({ data } = await supabase.from('profiles').select('*').eq('id', session.user.id).single())
+      }
       const code = localStorage.getItem('join-code')
       if (data && !data.org_id && code) {
         const j = await supabase.rpc('join_org', { p_code: code })

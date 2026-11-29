@@ -77,6 +77,7 @@ export default function Orgs() {
                   <code dir="ltr" style={{ background: '#F4F6F8', padding: '8px 10px', borderRadius: 8 }}>{portalUrl(o)}</code>
                   <button className="btn sm" onClick={() => copy(portalUrl(o), 'p' + o.id)}>{copied === 'p' + o.id ? 'הועתק ✓' : 'העתקה'}</button>
                 </div>
+                <OrgUsers org={o} orgs={orgs} onChanged={load} />
                 <div className="row">
                   <button className="btn sm" onClick={() => rename(o)}>שינוי שם</button>
                   <button className="btn sm" onClick={() => newCode(o)}>קוד הצטרפות חדש</button>
@@ -130,5 +131,83 @@ function NewOrg({ onClose, onSaved }) {
         <div className="row"><button className="btn primary" disabled={busy}>יצירה</button><button type="button" className="btn" onClick={onClose}>ביטול</button></div>
       </form>
     </Modal>
+  )
+}
+
+const ROLES = { admin: 'מנהל', coordinator: 'רכז', pending: 'ממתין' }
+
+// Platform owner: see and fix who belongs to an organization, invite admins by email
+function OrgUsers({ org, orgs, onChanged }) {
+  const [d, setD] = useState(null)
+  const [err, setErr] = useState('')
+  const [email, setEmail] = useState('')
+  const [role, setRole] = useState('admin')
+  const [msg, setMsg] = useState('')
+  const load = useCallback(async () => {
+    const { data, error } = await supabase.rpc('platform_org_users', { p_org: org.id })
+    if (error) return setErr(errText(error))
+    setD(data)
+  }, [org.id])
+  useEffect(() => { load() }, [load])
+
+  const setUser = async (u, orgId, r, question) => {
+    if (!window.confirm(question)) return
+    setErr(''); setMsg('')
+    const { error } = await supabase.rpc('platform_set_user', { p_user: u.id, p_org: orgId, p_role: r })
+    if (error) return setErr(errText(error))
+    load(); onChanged()
+  }
+  const invite = async (e) => {
+    e.preventDefault()
+    setErr(''); setMsg('')
+    const { data, error } = await supabase.rpc('platform_invite', { p_org: org.id, p_email: email, p_role: role })
+    if (error) return setErr(error.message)
+    setMsg(data === 'assigned' ? 'המשתמש כבר רשום באתר – שויך לארגון מיד' : 'נשמר. ברגע שיתחבר עם המייל הזה (Google או הרשמה) הוא ייכנס ישר לארגון')
+    setEmail(''); load(); onChanged()
+  }
+  const cancel = async (i) => {
+    if (!window.confirm(`לבטל את ההזמנה של ${i.email}?`)) return
+    await supabase.rpc('platform_cancel_invite', { p_id: i.id }); load()
+  }
+  if (!d) return null
+  const others = orgs.filter((x) => x.id !== org.id)
+  return (
+    <div className="stack" style={{ gap: 8, borderTop: '1px solid var(--line)', paddingTop: 10 }}>
+      <b>משתמשי הארגון</b>
+      {d.users.length === 0 && <div className="small muted">אין עדיין משתמשים</div>}
+      {d.users.map((u) => (
+        <div key={u.id} className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+          <span dir="ltr" style={{ minWidth: 200 }}>{u.email}</span>
+          <select value={u.role} onChange={(e) => setUser(u, org.id, e.target.value, `לשנות את ${u.email} ל"${ROLES[e.target.value]}"?`)}>
+            {Object.entries(ROLES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+          {others.length > 0 && (
+            <select value="" onChange={(e) => { const t = others.find((x) => x.id === e.target.value); if (t) setUser(u, t.id, u.role, `להעביר את ${u.email} לארגון "${t.name}"? הוא יפסיק לראות את הנתונים של "${org.name}".`) }}>
+              <option value="">העברה לארגון…</option>
+              {others.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+            </select>
+          )}
+          <button className="btn sm danger" onClick={() => setUser(u, null, 'pending', `להוציא את ${u.email} מהארגון "${org.name}"? הוא לא יוכל להיכנס עד שיצורף מחדש.`)}>הוצאה</button>
+        </div>
+      ))}
+      {d.invites.map((i) => (
+        <div key={i.id} className="row small" style={{ gap: 8 }}>
+          <span dir="ltr" style={{ minWidth: 200 }}>{i.email}</span>
+          <span className="chip chip-warn">הוזמן כ{ROLES[i.role]} – טרם התחבר</span>
+          <button className="btn sm" onClick={() => cancel(i)}>ביטול</button>
+        </div>
+      ))}
+      <form className="row" style={{ gap: 8, alignItems: 'flex-end' }} onSubmit={invite}>
+        <Field label="הוספה לפי מייל" style={{ flex: '1 1 220px' }}>
+          <input type="email" dir="ltr" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@gmail.com" />
+        </Field>
+        <select value={role} onChange={(e) => setRole(e.target.value)}>
+          <option value="admin">מנהל</option><option value="coordinator">רכז</option>
+        </select>
+        <button className="btn sm primary">הוספה</button>
+      </form>
+      <Err e={err} />
+      {msg && <div className="okmsg">{msg}</div>}
+    </div>
   )
 }
