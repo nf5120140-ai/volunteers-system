@@ -29,7 +29,7 @@ export default function Layout() {
        ['/finance', 'כספים וקופה'], ['/generator', 'מחולל דוחות'], ['/settings', 'משתמשים והגדרות'], ['/backups', 'גיבויים']]
     : [['/', 'לוח המרחב'], ['/volunteers', 'המתנדבים שלי'], ['/reports', 'דיווחים לבדיקה', pending],
        ['/facilities', 'מתקני המרחב'], ['/generator', 'דוחות']]
-  if (isPlatform) links.push(['/orgs', 'ארגונים וחיבורים'])
+  const nav = isPlatform ? [['/', 'ארגונים וחיבורים']] : links
 
   return (
     <div className="shell">
@@ -42,8 +42,8 @@ export default function Layout() {
       {open && <div className="scrim" onClick={() => setOpen(false)} />}
       <nav className={'side' + (isAdmin ? '' : ' coord') + (open ? ' open' : '')} aria-label="ניווט ראשי">
         <div className="brand"><img src="/icon.svg" alt="" />ניהול מתנדבים</div>
-        <div className="sub">{org?.name && <>{org.name} · </>}{isAdmin ? 'הנהלה' : `רכז · ${region?.name || 'לא שויך מרחב'}`}</div>
-        {links.map(([to, label, badge]) => (
+        <div className="sub">{isPlatform ? 'ניהול מערכת' : <>{org?.name && <>{org.name} · </>}{isAdmin ? 'הנהלה' : `רכז · ${region?.name || 'לא שויך מרחב'}`}</>}</div>
+        {nav.map(([to, label, badge]) => (
           <NavLink key={to} to={to} end={to === '/'} className={({ isActive }) => (isActive ? 'active' : '')}>
             {label}
             {badge > 0 && <span className="badge">{badge}</span>}
@@ -57,7 +57,7 @@ export default function Layout() {
         </div>
       </nav>
       <main className="main">
-        {!isAdmin && !profile.region_id && (
+        {!isPlatform && !isAdmin && !profile.region_id && (
           <div className="err">עדיין לא שויכת למרחב. מנהל המערכת צריך לשייך אותך למרחב כדי שתראה מתנדבים.</div>
         )}
         <Outlet />

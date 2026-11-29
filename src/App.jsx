@@ -74,6 +74,20 @@ function Staff() {
 
   if (session === undefined || (session && !profile)) return <Spinner />
   if (!session) return <Login />
+  if (isPlatform) {
+    // platform owner: only organizations + shared integrations, no volunteer data
+    const value = { session, profile, org: null, isAdmin: false, isPlatform: true, regions: [], facilities: [], reloadMeta: () => {}, reloadOrg: () => {} }
+    return (
+      <Ctx.Provider value={value}>
+        <Routes>
+          <Route element={<Layout />}>
+            <Route index element={<Orgs />} />
+            <Route path="*" element={<Navigate to="/" />} />
+          </Route>
+        </Routes>
+      </Ctx.Provider>
+    )
+  }
   if (!profile.org_id) return <JoinOrg onJoined={() => { setProfile(null); setTick((t) => t + 1) }} />
   if (profile.role === 'pending')
     return (
@@ -102,7 +116,6 @@ function Staff() {
           <Route path="generator" element={<ReportsGen />} />
           {isAdmin && <Route path="settings" element={<Settings />} />}
           {isAdmin && <Route path="backups" element={<Backups />} />}
-          {isPlatform && <Route path="orgs" element={<Orgs />} />}
           <Route path="*" element={<Navigate to="/" />} />
         </Route>
       </Routes>
