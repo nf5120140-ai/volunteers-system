@@ -48,7 +48,7 @@ const PROMPT = `זוהי הקלטה טלפונית של מתנדב שמדווח 
 
 // Accepts "system:password", "systempassword", a bare password (system taken from ivr_number), or a ready token
 async function login(user: string, pass: string) {
-  const res = await fetch(`https://www.call2all.co.il/ym/api/Login?username=${user}&password=${encodeURIComponent(pass)}`)
+  const res = await fetch(`https://www.call2all.co.il/ym/api/Login?username=${user}&password=${encodeURIComponent(pass)}`, { signal: AbortSignal.timeout(15000) })
   const j = await res.json().catch(() => ({}))
   return j.responseStatus === 'OK' && j.token ? String(j.token) : null
 }
@@ -80,19 +80,23 @@ async function process(reportId: string, s: Record<string, any>) {
     if (!s.yemot_token) throw new Error('לא הוגדר טוקן ימות המשיח')
     const token = await yemotToken(String(s.yemot_token), String(s.ivr_number || ''))
     const u = `https://www.call2all.co.il/ym/api/DownloadFile?token=${encodeURIComponent(token)}&path=${encodeURIComponent(r.audio_path)}`
-    const res = await fetch(u)
+    console.log('downloading', r.audio_path)
+    const res = await fetch(u, { signal: AbortSignal.timeout(30000) })
     const ct = res.headers.get('content-type') || ''
     if (!res.ok || ct.includes('json') || ct.includes('text')) throw new Error('הורדת ההקלטה מימות המשיח נכשלה: ' + (await res.text()).slice(0, 200))
     audio = new Uint8Array(await res.arrayBuffer())
     if (audio.length < 2000) throw new Error('ההקלטה ריקה או קצרה מדי')
-    await sb.storage.from('files').upload(storagePath, audio, { contentType: 'audio/wav', upsert: true })
+    console.log('downloaded bytes', audio.length)
+    const up = await sb.storage.from('files').upload(storagePath, audio, { contentType: 'audio/wav', upsert: true })
+    if (up.error) console.log('storage upload error', up.error.message)
   }
 
   // 2. Gemini: transcribe + extract
   let b64 = ''
   for (let i = 0; i < audio.length; i += 0x8000) b64 += String.fromCharCode(...audio.subarray(i, i + 0x8000))
   b64 = btoa(b64)
-  const model = s.gemini_model || 'gemini-2.5-flash'
+  const model = s.gemini_model || 'gemini-3.8-flash'
+  console.log('gemini', model, audio.length)
   const g = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': s.gemini_key },
@@ -100,7 +104,9 @@ async function process(reportId: string, s: Record<string, any>) {
       contents: [{ role: 'user', parts: [{ text: PROMPT }, { inline_data: { mime_type: 'audio/wav', data: b64 } }] }],
       generationConfig: { responseMimeType: 'application/json', responseSchema: SCHEMA, temperature: 0.2 },
     }),
+    signal: AbortSignal.timeout(120000),
   })
+  console.log('gemini status', g.status)
   const gj = await g.json()
   if (!g.ok) throw new Error('Gemini: ' + (gj?.error?.message || g.status))
   const txt = gj?.candidates?.[0]?.content?.parts?.map((p: any) => p.text || '').join('') || ''
